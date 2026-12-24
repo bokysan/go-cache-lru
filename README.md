@@ -170,6 +170,7 @@ go-cache-lru stats -reset                            # zero the counters
 go-cache-lru trim                                    # shrink to --target-size now
 go-cache-lru clean                                   # drop everything not in use
 go-cache-lru stop                                    # graceful shutdown
+go-cache-lru stop --wait                             # the same, returns when the daemon has exited
 go-cache-lru --dir=$HOME/.cache/go-lru serve         # run the daemon in the foreground
 go-cache-lru --version                               # version of the binary
 ```
@@ -414,6 +415,10 @@ resumes when that works. Lookups and uploads skipped this way count as remote
 errors. Downloads and uploads are tracked separately, so read-only
 credentials keep downloads working. The timeout also holds for a network
 share that hangs.
+
+Uploads run in the background, so end a CI job with `go-cache-lru stop --wait`.
+It returns when the daemon has sent what is queued and exited; without it the
+job may end first and lose the uploads.
 
 ```sh
 # directory, e.g. a network share
