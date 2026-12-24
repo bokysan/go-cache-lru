@@ -430,6 +430,18 @@ shared credentials file or instance metadata. go-cache-lru never deletes
 remote objects; use a bucket lifecycle rule to expire them. Empty objects are
 not uploaded.
 
+**Give write access only to people and machines you trust to run code on
+yours.** The remote decides which object the go command gets for an action.
+That object ends up in your programs or is run directly. The SHA-256 check
+detects corrupted objects, not malicious ones, and entries are not signed.
+
+- *CI jobs that build untrusted code*, such as pull requests from forks, need
+  read-only credentials or no remote. On S3, read-only means `s3:GetObject`
+  and `s3:ListBucket`. Builds still work, but every upload fails and is
+  logged and counted as a remote error.
+- *`insecure=1` turns off TLS*, so anyone on the network path can replace
+  objects. Use it only on the same machine or on a network you trust.
+
 A new driver implements `storage.Backend` (`Get`, `Put`, `Close`) and
 registers a URL scheme with `storage.Register`; `internal/storage/storagetest`
 checks the expected behavior.
@@ -466,6 +478,11 @@ parallel build starts one daemon, not one per go command. A daemon that is
 still draining holds the lock, and its successor waits for it
 (`serve --lock-wait`, by default the shutdown timeout plus 15 s), so a go
 command started during a shutdown waits instead of failing.
+
+Unix socket paths are limited to about 100 bytes. If `<dir>` is too long, the
+socket goes to the temp directory, where another user could create it first
+and pose as the daemon. On Linux and macOS, go-cache-lru therefore connects
+only to a daemon run by the current user or the owner of `<dir>`.
 
 When the shutdown timeout expires, the daemon closes the remaining sessions.
 Their go commands then fail with "GOCACHEPROG exited pre-Close", so set
