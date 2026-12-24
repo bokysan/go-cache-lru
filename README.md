@@ -476,10 +476,19 @@ share that hangs.
 
 S3 credentials come from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, the
 shared credentials file or instance metadata. go-cache-lru never deletes
-remote objects; use a bucket lifecycle rule to expire them. Empty objects are
-not uploaded.
+remote objects; use a bucket lifecycle rule to expire them.
 
-A new driver implements `storage.Backend` (`Get`, `Put`, `Close`) and
+Objects are uploaded [compressed](#compression) with the method of
+`--compression`, unless that makes them larger. Each object names its method,
+so machines with different settings can share a remote.
+
+The remote holds one object per action, `v2/<aa>/<action ID>`: a line
+`gclru2 <output ID> <size> <method>` and the body. Versions before
+compression used other keys. Their objects are not read; delete everything
+outside `v2/` once all machines are upgraded.
+
+A new driver implements `storage.Backend` (`Get`, `Put`, `Close`), which
+stores bytes under keys and knows nothing about the format, and
 registers a URL scheme with `storage.Register`; `internal/storage/storagetest`
 checks the expected behavior.
 
