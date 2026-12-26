@@ -128,14 +128,15 @@ func Run(ctx context.Context, cfg config.Config, lockWait time.Duration, logf fu
 		}
 	}
 	srv := New(Options{
-		Cache:        c,
-		Remote:       backend,
-		Compression:  cfg.Compression,
-		IdleTimeout:  cfg.IdleTimeout,
-		DrainTimeout: cfg.DrainTimeout,
-		Executable:   exe,
-		Update:       updater,
-		Logf:         logf,
+		Cache:         c,
+		Remote:        backend,
+		Compression:   cfg.Compression,
+		RemoteMaxSize: cfg.RemoteMaxSize,
+		IdleTimeout:   cfg.IdleTimeout,
+		DrainTimeout:  cfg.DrainTimeout,
+		Executable:    exe,
+		Update:        updater,
+		Logf:          logf,
 	})
 	// Evict right away if the limit shrank since the last run.
 	if c.Size() > cfg.MaxSize {

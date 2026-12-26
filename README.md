@@ -143,6 +143,7 @@ variable.
 | `--target-size` | `GOCACHELRU_TARGET_SIZE` | `25GiB` | eviction shrinks the cache to this |
 | `--compression` | `GOCACHELRU_COMPRESSION` | `zstd` | [compression](#compression) of objects not used recently: `zstd`, `lz4` or `none` |
 | `--remote` | `GOCACHELRU_REMOTE` | none | remote storage URL |
+| `--remote-max-size` | `GOCACHELRU_REMOTE_MAX_SIZE` | `0` (never) | delete the least recently used remote objects above this, see [size limit](#size-limit-of-the-remote) |
 | `--socket` | `GOCACHELRU_SOCKET` | `<dir>/gocacheprog/daemon.sock` | daemon socket |
 | `--idle-timeout` | `GOCACHELRU_IDLE_TIMEOUT` | `0` (never) | daemon exits after this long without go commands |
 | `--shutdown-timeout` | `GOCACHELRU_SHUTDOWN_TIMEOUT` | `1m` | how long shutdown waits for running go commands; after an upgrade, also how long the old daemon waits for a moment without them |
@@ -173,6 +174,7 @@ go-cache-lru stats -json                             # for scripts: History, Adv
 go-cache-lru stats -reset                            # zero the counters
 go-cache-lru trim                                    # shrink to --target-size now
 go-cache-lru clean                                   # drop everything not in use
+go-cache-lru remote-trim                             # shrink the remote now if it is above --remote-max-size
 go-cache-lru stop                                    # graceful shutdown
 go-cache-lru --dir=$HOME/.cache/go-lru serve         # run the daemon in the foreground
 go-cache-lru --version                               # version of the binary
@@ -475,8 +477,7 @@ share that hangs.
 ```
 
 S3 credentials come from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, the
-shared credentials file or instance metadata. go-cache-lru never deletes
-remote objects; use a bucket lifecycle rule to expire them.
+shared credentials file or instance metadata.
 
 Objects are uploaded [compressed](#compression) with the method of
 `--compression`, unless that makes them larger. Each object names its method,
@@ -487,10 +488,25 @@ The remote holds one object per action, `v2/<aa>/<action ID>`: a line
 compression used other keys. Their objects are not read; delete everything
 outside `v2/` once all machines are upgraded.
 
-A new driver implements `storage.Backend` (`Get`, `Put`, `Close`), which
-stores bytes under keys and knows nothing about the format, and
-registers a URL scheme with `storage.Register`; `internal/storage/storagetest`
-checks the expected behavior.
+### Size limit of the remote
+
+By default go-cache-lru never deletes remote objects. With
+`--remote-max-size` the daemon adds up their size, at most every 6 hours
+while go commands run, and deletes the least recently used ones until 80% of
+the limit is left. `go-cache-lru remote-trim` does it at once.
+
+- One machine with the setting is enough. Several do no harm: they pick the
+  same objects, and a deleted object is only a miss. Give it to a machine
+  you trust with deleting; on S3 it needs `s3:DeleteObject` and
+  `s3:ListBucket`.
+- The last use of an object is its modification time. A download refreshes
+  it when it is older than 24 hours. On S3 that is a copy of the object onto
+  itself and needs `s3:PutObject`.
+- Hits in the local cache do not reach the remote. An object that every
+  machine has locally can therefore be deleted from the remote.
+- Only keys of the form described above are counted and deleted. In a
+  directory, trimming also deletes files named `.go-cache-lru-tmp-…` that a
+  crashed upload left behind more than a day ago. All other files stay.
 
 ## Design
 
@@ -634,6 +650,11 @@ size limit.
 go test -race ./...        # includes end-to-end tests with the real go command
 go test -short ./...       # unit tests only
 ```
+
+To support another remote storage, implement `storage.Backend` and register a
+URL scheme with `storage.Register`. A driver stores bytes under keys and knows
+nothing about their format. `internal/storage/storagetest` checks that it
+behaves as the cache expects.
 
 ## License
 

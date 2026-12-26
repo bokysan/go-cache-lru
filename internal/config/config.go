@@ -26,6 +26,7 @@ const (
 	EnvTargetSize   = "GOCACHELRU_TARGET_SIZE"
 	EnvCompression  = "GOCACHELRU_COMPRESSION"
 	EnvRemote       = "GOCACHELRU_REMOTE"
+	EnvRemoteMax    = "GOCACHELRU_REMOTE_MAX_SIZE"
 	EnvSocket       = "GOCACHELRU_SOCKET"
 	EnvIdleTimeout  = "GOCACHELRU_IDLE_TIMEOUT"
 	EnvDrainTimeout = "GOCACHELRU_SHUTDOWN_TIMEOUT"
@@ -51,6 +52,7 @@ type Config struct {
 	TargetSize     int64         // eviction shrinks to this
 	Compression    codec.Method  // for objects the cache would evict
 	Remote         string        // optional remote storage URL
+	RemoteMaxSize  int64         // trim the remote above this; 0 never
 	Socket         string        // daemon socket path
 	IdleTimeout    time.Duration // daemon exits after this long without sessions; 0 never
 	DrainTimeout   time.Duration // how long shutdown waits for active sessions
@@ -74,7 +76,7 @@ func (c Config) LogPath() string { return filepath.Join(c.StateDir(), "daemon.lo
 // environment variable, so flags win over the environment.
 type Flags struct {
 	dir, maxSize, targetSize, remote, socket string
-	compression                              string
+	compression, remoteMax                   string
 	idle, drain, updateEvery                 time.Duration
 	autoUpdate                               bool
 	envErr                                   error
@@ -88,6 +90,7 @@ func Register(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.targetSize, "target-size", envOr(EnvTargetSize, "25GiB"), "size to shrink the cache to on eviction ["+EnvTargetSize+"]")
 	fs.StringVar(&f.compression, "compression", envOr(EnvCompression, codec.Zstd.String()), "`method` for objects not used recently: zstd, lz4 or none ["+EnvCompression+"]")
 	fs.StringVar(&f.remote, "remote", os.Getenv(EnvRemote), "optional remote storage `URL` (file://..., s3://...) ["+EnvRemote+"]")
+	fs.StringVar(&f.remoteMax, "remote-max-size", envOr(EnvRemoteMax, "0"), "delete the least recently used remote objects above this `size`, 0 never ["+EnvRemoteMax+"]")
 	fs.StringVar(&f.socket, "socket", os.Getenv(EnvSocket), "daemon socket `path` (default: <dir>/gocacheprog/daemon.sock) ["+EnvSocket+"]")
 	var err error
 	f.idle, err = durationEnv(EnvIdleTimeout, 0)
@@ -139,6 +142,9 @@ func (f *Flags) Resolve() (Config, error) {
 		return c, fmt.Errorf("--compression: %w", err)
 	}
 	c.Remote = f.remote
+	if c.RemoteMaxSize, err = ParseSize(f.remoteMax); err != nil {
+		return c, fmt.Errorf("--remote-max-size: %w", err)
+	}
 	c.IdleTimeout = f.idle
 	c.DrainTimeout = f.drain
 	if f.updateEvery < MinUpdateInterval {
@@ -161,6 +167,7 @@ func (c Config) Args() []string {
 		"--max-size=" + strconv.FormatInt(c.MaxSize, 10),
 		"--target-size=" + strconv.FormatInt(c.TargetSize, 10),
 		"--compression=" + c.Compression.String(),
+		"--remote-max-size=" + strconv.FormatInt(c.RemoteMaxSize, 10),
 		"--socket=" + c.Socket,
 		"--idle-timeout=" + c.IdleTimeout.String(),
 		"--shutdown-timeout=" + c.DrainTimeout.String(),
