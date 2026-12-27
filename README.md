@@ -395,7 +395,8 @@ serving it, and every two seconds while go commands run:
 
 - with the cache in `GOCACHE`, the clean has already removed its files, and
   the daemon drops the index entries whose objects are gone;
-- with a separate `--dir`, the daemon removes every entry not in use.
+- with a separate `--dir`, the daemon removes every entry not in use. If
+  `GOCACHE` was deleted as a whole, it removes nothing.
 
 `go clean -testcache` works unchanged: entries carry their put time, which
 the go command compares with its expiry mark.
@@ -429,6 +430,18 @@ S3 credentials come from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, the
 shared credentials file or instance metadata. go-cache-lru never deletes
 remote objects; use a bucket lifecycle rule to expire them. Empty objects are
 not uploaded.
+
+**Give write access only to people and machines you trust to run code on
+yours.** The remote decides which object the go command gets for an action.
+That object ends up in your programs or is run directly. The SHA-256 check
+detects corrupted objects, not malicious ones, and entries are not signed.
+
+- *CI jobs that build untrusted code*, such as pull requests from forks, need
+  read-only credentials or no remote. On S3, read-only means `s3:GetObject`
+  and `s3:ListBucket`. Builds still work, but every upload fails and is
+  logged and counted as a remote error.
+- *`insecure=1` turns off TLS*, so anyone on the network path can replace
+  objects. Use it only on the same machine or on a network you trust.
 
 A new driver implements `storage.Backend` (`Get`, `Put`, `Close`) and
 registers a URL scheme with `storage.Register`; `internal/storage/storagetest`
